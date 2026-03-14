@@ -1,0 +1,382 @@
+{% extends "base.html" %}
+{% load static %}
+{% block content %}
+<style>
+    @import url("{% static 'css/profile.css' %}");
+</style>
+<div class="profile-page">
+  <div class="profile-container">
+ 
+ 
+    <!-- HEADER -->
+    <div class="profile-header">
+        <div class="profile-info">
+            <div class="profile-pic-wrapper">
+                <img src="{% static 'images/default-profile.jpg' %}" class="profile-img" id="profilePreview">
+                <span class="edit-overlay">Change</span>
+                <input type="file" id="profileInput" accept="image/*" hidden>
+            </div>
+ 
+            <div class="profile-text">
+                <h2 id="profileName">User Name</h2>
+                <p class="email" id="profileEmail">user@email.com</p>
+            </div>
+        </div>
+ 
+        <!-- ❌ EDIT BUTTON REMOVED -->
+    </div>
+ 
+    <!-- FORM -->
+    <form class="profile-form">
+    <div id="profileMessage" class="profile-message"></div>
+ 
+        <!-- ROW 1 -->
+        <div class="row">
+            <div class="field">
+                <label>First Name</label>
+                <input type="text" id="firstName" name="first_name" placeholder="First Name">
+            </div>
+ 
+            <div class="field">
+                <label>Last Name</label>
+                <input type="text" id="lastName" name="last_name" placeholder="Last Name">
+            </div>
+        </div>
+ 
+        <!-- ROW 2 -->
+        <div class="row">
+            <div class="field">
+                <label>Gender</label>
+             <select id="gender">
+    <option value="">Select Gender</option>
+    <option value="0">Female</option>
+    <option value="1">Male</option>
+    <option value="2">Other</option>
+</select>
+            </div>
+ 
+            <div class="field">
+                <label>Date of Birth</label>
+                <input type="date" id="dateOfBirth">
+            </div>
+        </div>
+ 
+        <!-- EMAIL SECTION (AS IT IS) -->
+        <div class="email-box">
+            <h4>My email Address</h4>
+ 
+            <div class="email-item">
+                <div class="email-icon">✉</div>
+                <div>
+                    <p class="email-text" id="emailText">user@email.com</p>
+                </div>
+            </div>
+             <div class="contact-item">
+        <div class="contact-icon">📞</div>
+        <div class="contact-text">
+            <p class="label">Phone</p>
+            <p class="value" id="profilePhone">----------</p>
+        </div>
+    </div>
+</div>
+            <div class="email-actions">
+    <button type="submit" id="saveProfileBtn"  class="save-profile-btn">
+        Save Profile
+    </button>
+    <div class="action-buttons">
+    <button type="button" id="updateProfileBtn" class="save-profile-btn">
+        Update Profile
+    </button>
+ 
+    <button type="button" id="deleteProfileBtn" class="save-profile-btn">
+        Delete Profile
+    </button>
+</div>
+</div>
+        </div>
+       
+ 
+    </form>
+ </div>
+</div>
+ 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js" integrity="sha512-v2CJ7UaYy4JwqLDIrZUI/4hqeoQieOmAZNXBeQyjo21dadnwR+8ZaIJVT8EE2iyI61OV8e6M8PP2/4hpQINQ/g==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="{% static 'js/API.js' %}"></script>
+<script>
+$(document).ready(function () {
+ 
+    const token = localStorage.getItem("token");
+    if (!token) {
+        window.location.href = "/login/";
+        return;
+    }
+ 
+    // ELEMENTS
+    const profileName  = document.getElementById("profileName");
+    const profileEmail = document.getElementById("profileEmail");
+    const emailText    = document.getElementById("emailText");
+    const profilePhone = document.getElementById("profilePhone");
+    const messageBox   = document.getElementById("profileMessage");
+ 
+    const firstName    = document.getElementById("firstName");
+    const lastName     = document.getElementById("lastName");
+    const gender       = document.getElementById("gender");
+    const dateOfBirth  = document.getElementById("dateOfBirth");
+ 
+    const saveBtn   = document.getElementById("saveProfileBtn");
+    const updateBtn = document.getElementById("updateProfileBtn");
+    const deleteBtn = document.getElementById("deleteProfileBtn");
+ 
+    const fileInput    = document.getElementById("profileInput");
+    const previewImage = document.getElementById("profilePreview");
+ 
+    let currentProfileId = null;
+ 
+    // INITIAL UI STATE
+    saveBtn.style.display   = "none";
+    updateBtn.style.display = "none";
+    deleteBtn.style.display = "none";
+ 
+    // CSRF
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie) {
+            document.cookie.split(";").forEach(cookie => {
+                cookie = cookie.trim();
+                if (cookie.startsWith(name + "=")) {
+                    cookieValue = decodeURIComponent(cookie.split("=")[1]);
+                }
+            });
+        }
+        return cookieValue;
+    }
+ 
+    // ============================
+    // VERIFY TOKEN
+    // ============================
+    $.ajax({
+        url: "{% url 'verify_user_token' %}",
+        type: "GET",
+        headers: { token: token },
+ 
+        success: function (data) {
+ 
+            if (data.error) {
+                localStorage.removeItem("token");
+                window.location.href = "/login/";
+                return;
+            }
+ 
+            profileName.textContent  = data.userName;
+            profileEmail.textContent = data.email;
+            emailText.textContent    = data.email;
+            profilePhone.textContent = data.phone || "";
+ 
+            loadProfile();
+        }
+    });
+ 
+    // ============================
+    // LOAD PROFILE
+    // ============================
+    function loadProfile() {
+ 
+        $.ajax({
+            url: "{% url 'getUserProfile' %}",
+            type: "GET",
+            headers: { token: token },
+ 
+  success: function (profileData) {
+
+    // ✅ Always show user email & phone
+    profileEmail.textContent = profileData.user.email || "";
+    emailText.textContent    = profileData.user.email || "";
+    profilePhone.textContent = profileData.user.phone || "";
+
+    // 🔴 IF PROFILE DOES NOT EXIST
+    if (!profileData.profile) {
+
+        currentProfileId = null;
+
+        profileName.textContent = profileData.user.email;
+
+        firstName.value   = "";
+        lastName.value    = "";
+        gender.value      = "";
+        dateOfBirth.value = "";
+
+        saveBtn.style.display   = "inline-block";
+        updateBtn.style.display = "none";
+        deleteBtn.style.display = "none";
+
+        return;
+    }
+
+    // 🟢 PROFILE EXISTS
+    currentProfileId = profileData.profile.profile_id;
+
+    profileName.textContent =
+        profileData.profile.first_name + " " +
+        profileData.profile.last_name;
+
+    firstName.value   = profileData.profile.first_name || "";
+    lastName.value    = profileData.profile.last_name || "";
+    gender.value = profileData.profile.gender !== null
+    ? String(profileData.profile.gender)
+    : "";
+    dateOfBirth.value = profileData.profile.DOB || "";
+
+    if (profileData.profile.profile_picture) {
+        previewImage.src = profileData.profile.profile_picture;
+    }
+
+    saveBtn.style.display   = "none";
+    updateBtn.style.display = "inline-block";
+    deleteBtn.style.display = "inline-block";
+}
+        });
+    }
+ 
+    // ============================
+    // IMAGE PREVIEW
+    // ============================
+    document.querySelector(".profile-pic-wrapper")
+        .addEventListener("click", () => fileInput.click());
+ 
+    fileInput.addEventListener("change", () => {
+        if (fileInput.files[0]) {
+            const reader = new FileReader();
+            reader.onload = () => previewImage.src = reader.result;
+            reader.readAsDataURL(fileInput.files[0]);
+        }
+    });
+ 
+    // ============================
+    // CREATE PROFILE
+    // ============================
+    document.querySelector(".profile-form").addEventListener("submit", e => {
+        e.preventDefault();
+ 
+        const formData = new FormData();
+        formData.append("firstName", firstName.value);
+        formData.append("lastName", lastName.value);
+        formData.append("gender", gender.value);
+        formData.append("dateOfBirth", dateOfBirth.value);
+ 
+        if (fileInput.files[0]) {
+            formData.append("profilePicture", fileInput.files[0]);
+        }
+ 
+        $.ajax({
+            url: "{% url 'createUserProfile' %}",
+            type: "POST",
+            headers: {
+                token: token,
+                "X-CSRFToken": getCookie("csrftoken")
+            },
+            data: formData,
+            processData: false,
+            contentType: false,
+            success: function (response) {
+        $("#profileMessage").empty(); // clear error box
+ 
+        saveBtn.style.display   = "none";
+        updateBtn.style.display = "inline-block";
+        deleteBtn.style.display = "inline-block";
+    },
+ 
+    // 🔴 VALIDATION ERROR → SHOW MESSAGE
+    error: function (err) {
+        console.log("profile error", err);
+ 
+        $("#profileMessage").empty();
+ 
+        if (err.responseJSON && err.responseJSON.error) {
+            $("#profileMessage").html(
+                `<div class="profile-message error">
+                    ${err.responseJSON.error}
+                 </div>`
+            );
+            return;
+        }
+ 
+        $("#profileMessage").html(
+            `<div class="profile-message error">
+                Please try again
+             </div>`
+        );
+    }
+           
+        });
+    });
+ 
+    // ============================
+    // UPDATE PROFILE
+    // ============================
+    updateBtn.onclick = () => {
+ 
+        const formData = new FormData();
+        formData.append("profile_id", currentProfileId);
+        formData.append("firstName", firstName.value);
+        formData.append("lastName", lastName.value);
+        formData.append("gender", gender.value);
+        formData.append("dateOfBirth", dateOfBirth.value);
+ 
+        if (fileInput.files[0]) {
+            formData.append("profilePicture", fileInput.files[0]);
+        }
+ 
+        $.ajax({
+            url: "{% url 'updateUserProfile' %}",
+            type: "PUT",
+            headers: {
+                token: token,
+                "X-CSRFToken": getCookie("csrftoken")
+            },
+            data: formData,
+            processData: false,
+            contentType: false,
+ 
+            success: function (data) {
+                messageBox.textContent = data.Message || data.error;
+                messageBox.style.color = data.Message ? "green" : "red";
+                messageBox.style.display = "block";
+            }
+        });
+    };
+ 
+    // ============================
+    // DELETE PROFILE
+    // ============================
+    deleteBtn.onclick = () => {
+ 
+        if (!confirm("Delete profile permanently?")) return;
+ 
+        $.ajax({
+            url: "{% url 'deleteUserProfile' %}",
+            type: "DELETE",
+            headers: {
+                token: token,
+                "X-CSRFToken": getCookie("csrftoken")
+            },
+ 
+            success: function (data) {
+                messageBox.textContent = data.Message || data.error;
+                messageBox.style.color = data.Message ? "green" : "red";
+                messageBox.style.display = "block";
+ 
+                if (data.Message) {
+                    document.querySelector(".profile-form").reset();
+                    saveBtn.style.display   = "inline-block";
+                    updateBtn.style.display = "none";
+                    deleteBtn.style.display = "none";
+                }
+            }
+        });
+    };
+ 
+});
+</script>
+{% endblock content %}
+ 
+ 
